@@ -496,6 +496,16 @@ export default function App() {
 	  element={
             <ProtectedRoute>
 	      <Box sx={{ width: "100%" }}>
+		<Box
+		  sx={{
+		    position: "sticky",
+		    top: 0,
+		    zIndex: 1100,
+		    bgcolor: "background.paper",
+		    borderBottom: "1px solid",
+		    borderColor: "divider",
+		  }}
+		>
 		<Box sx={{ p: 2, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
                 <FormControl size="small" sx={{ minWidth: 220 }}>
                   <InputLabel>学科</InputLabel>
@@ -557,9 +567,12 @@ export default function App() {
 		<Tabs
 		  value={tab}
 		  onChange={(_, newValue) => setTab(newValue)}
-		  centered
 		  textColor="primary"
 		  indicatorColor="primary"
+		  variant="scrollable"
+		  scrollButtons="auto"
+		  allowScrollButtonsMobile
+		  sx={{ px: 1 }}
 		>
 		  <Tab label="授業" />
 		  <Tab label="時間割" />
@@ -572,6 +585,7 @@ export default function App() {
 		  <Tab label="学年暦" />
 		  <Tab label="時間帯調整" />
 		</Tabs>
+		</Box>
 
 		<Box sx={{ mt: 2 }}>
 		  {tab === 0 &&

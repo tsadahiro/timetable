@@ -172,34 +172,6 @@ export default function JugyoEditDialog({
 	    />
 	  )}
 	/>
-	{/*
-	<TextField
-	  select
-	  margin="dense"
-	  label="担当教員"
-	  fullWidth
-	  value={current.teacher_id ?? ""}
-	  onChange={(e) => {
-	    const value = e.target.value;
-	    
-	    setCurrent({
-	      ...current,
-	      teacher_id:
-          value === "" ? null : Number(value),
-	    });
-	  }}
-	>
-	  <MenuItem value="">
-	    未定
-	  </MenuItem>
-
-	  {teachers.map((t) => (
-	    <MenuItem key={t.id} value={t.id}>
-	      {t.fname} {t.gname}
-	    </MenuItem>
-	  ))}
-	</TextField>
-	  */}
 	<Autocomplete
 	  options={kamokus}
 	  value={
@@ -211,7 +183,6 @@ export default function JugyoEditDialog({
 	    setCurrent({
 	      ...current,
 	      kamoku_id: newValue?.id ?? null,
-
 	      // 科目が決まれば学科も自動で合わせるなら
 	      department_id:
 			 newValue?.department_id ??
@@ -310,7 +281,22 @@ export default function JugyoEditDialog({
 	  onChange={(e) =>
 	    setCurrent({ ...current, kaisuu: Number(e.target.value) })
 	  }
-	/>	
+	/>
+
+	<TextField
+	  margin="dense"
+	  label="コメント"
+	  fullWidth
+	  multiline
+	  minRows={3}
+	  value={current.comment ?? ""}
+	  onChange={(e) =>
+	    setCurrent({
+	      ...current,
+	      comment: e.target.value,
+	    })
+	  }
+	/>
 
 	<FormGroup row sx={{ mt: 1 }}>
 	  <FormControlLabel
