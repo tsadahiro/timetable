@@ -112,44 +112,6 @@ export default function Timetable({jugyos,
 
     await fetchJugyos();
   };  
-  //const handleSave = async (jugyo: any) => {
-  //  const cleanData = {
-  //    year: jugyo.year,
-  //    term_id: jugyo.term_id,
-  //    department_id: jugyo.department_id ?? null,
-  //    teacher_id: jugyo.teacher_id,
-  //    kamoku_id: jugyo.kamoku_id,
-  //    wday_id: jugyo.wday_id,
-  //    period: jugyo.period,
-  //    excercise: jugyo.excercise ?? false,
-  //    exception: jugyo.exception ?? false,
-  //    notes: jugyo.notes ?? null,
-  //    comment: jugyo.comment ?? null,
-  //    kaisuu: jugyo.kaisuu ?? null,
-  //  };
-  //
-  //  const { error } = jugyo.id
-  //		    ? await supabase
-  //		      .from("jugyos")
-  //		      .update(cleanData)
-  //		      .eq("id", jugyo.id)
-  //		    : await supabase
-  //		      .from("jugyos")
-  //		      .insert(cleanData);
-  //
-  //  if (error) {
-  //    console.error("jugyo save error:", error);
-  //    // 呼び出し側へ失敗を伝える
-  //    throw error;
-  //  }
-  //  
-  //  //if (jugyo.id) {
-  //  //  await supabase.from("jugyos").update(data).eq("id", jugyo.id);
-  //  //} else {
-  //  //  await supabase.from("jugyos").insert(data);
-  //  //}
-  //  await fetchJugyos(); // 保存後に再取得
-  //};
 
   const moveJugyoToCell = async (
     jugyo: any,
@@ -207,18 +169,41 @@ export default function Timetable({jugyos,
 
 
   // ターム自体が未定の授業
+  const kamokuMap = new Map(
+    (kamokus ?? []).map((k: any) => [k.id, k])
+  );
+
   const termUndecidedJugyos = (jugyos ?? [])
     .filter(
       (j: any) =>
-        j.year === year &&
-        j.term_id == null
-    )
-    .sort((a: any, b: any) =>
-      (a.kamokus?.name ?? "").localeCompare(
-        b.kamokus?.name ?? "",
-        "ja"
-      )
+	j.year === year &&
+	j.term_id == null
+    ).sort((a: any, b: any) => {
+      const ka: any = kamokuMap.get(a.kamoku_id);
+      const kb: any = kamokuMap.get(b.kamoku_id);
+      const levelDiff =
+      (Number(ka?.level) || 99) -
+      (Number(kb?.level) || 99);
+
+    if (levelDiff !== 0) return levelDiff;
+
+    const deptDiff =
+      (ka?.department_id ?? 99) -
+      (kb?.department_id ?? 99);
+
+    if (deptDiff !== 0) return deptDiff;
+
+    return (ka?.name ?? "").localeCompare(
+      kb?.name ?? "",
+      "ja"
     );
+  });
+//      .sort((a: any, b: any) =>
+//      (a.kamokus?.name ?? "").localeCompare(
+//        b.kamokus?.name ?? "",
+//        "ja"
+//      )
+//    );
 
   // 現在表示中のタームに属するが、曜日または時限が未定の授業
   const timeUndecidedJugyos = (jugyos ?? [])
@@ -236,12 +221,26 @@ export default function Timetable({jugyos,
         j.terms?.name === "通年"
       );
     })
-    .sort((a: any, b: any) =>
-      (a.kamokus?.name ?? "").localeCompare(
-        b.kamokus?.name ?? "",
-        "ja"
-      )
+  .sort((a: any, b: any) => {
+      const ka: any = kamokuMap.get(a.kamoku_id);
+      const kb: any = kamokuMap.get(b.kamoku_id);
+      const levelDiff =
+      (Number(ka?.level) || 99) -
+      (Number(kb?.level) || 99);
+
+    if (levelDiff !== 0) return levelDiff;
+
+    const deptDiff =
+      (ka?.department_id ?? 99) -
+      (kb?.department_id ?? 99);
+
+    if (deptDiff !== 0) return deptDiff;
+
+    return (ka?.name ?? "").localeCompare(
+      kb?.name ?? "",
+      "ja"
     );
+  });
 
   const renderDragCard = (j: any) => (
     <Box
