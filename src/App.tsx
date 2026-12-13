@@ -393,7 +393,7 @@ export default function App() {
       if (error) {
 	console.error("update error", error);
 	alert("更新に失敗しました: " + error.message);
-	return;
+	throw error;
       }
     } else {
       const { error } = await supabase
@@ -403,7 +403,7 @@ export default function App() {
       if (error) {
 	console.error("insert error", error);
 	alert("保存に失敗しました: " + error.message);
-	return;
+	throw error;
       }
     }
     await fetchJugyos();

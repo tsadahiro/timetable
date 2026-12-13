@@ -101,13 +101,8 @@ export default function Timetable({jugyos,
 		      .insert(cleanData);
 
     if (error) {
-      console.error("drag/drop term change error:", error);
-
-      setErrorMessage(
-	error.message || "このタームには移動できません。"
-      );
-
-      return;
+      console.error("JugyoEditDialog save error:", error);
+      throw error;
     }
 
     await fetchJugyos();

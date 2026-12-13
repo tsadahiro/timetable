@@ -4,6 +4,7 @@ import {
   DialogContent,
   DialogActions,
   Button,
+  Alert,  // 追加
   TextField,
   MenuItem,
   Checkbox,
@@ -44,6 +45,8 @@ export default function JugyoEditDialog({
   selectedDepartmentId?: number | null;
 }) {
   const [current, setCurrent] = useState<any>(jugyo || {});
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   
   useEffect(() => {
     setCurrent({
@@ -361,7 +364,11 @@ export default function JugyoEditDialog({
 	    margin="normal"
 	  />
 	)}
-	
+	{saveError && (
+	  <Alert severity="error" sx={{ mt: 2 }}>
+	    保存できませんでした：{saveError}
+	  </Alert>
+	)}	
       </DialogContent>
 
       
@@ -372,6 +379,40 @@ export default function JugyoEditDialog({
           </Button>
         )}
         <Button onClick={onClose}>キャンセル</Button>
+	<Button
+	  variant="contained"
+	  disabled={saving}
+	  onClick={async () => {
+	    if (saving) return;
+
+	    setSaving(true);
+	    setSaveError(null);
+
+	    try {
+	      await onSaved(current);
+	      onClose();
+	    } catch (error: unknown) {
+	      console.error("JugyoEditDialog save failed:", error);
+
+	      const message =
+		error instanceof Error
+		? error.message
+		: error &&
+		typeof error === "object" &&
+		"message" in error
+		? String(error.message)
+		: "保存できませんでした。";
+
+	      setSaveError(message);
+	    } finally {
+	      setSaving(false);
+	    }
+	  }}
+	>
+	  {saving ? "保存中..." : isNew ? "作成" : "保存"}
+	</Button>
+
+	{/*
 	<Button
 	  variant="contained"
 	  onClick={async () => {
@@ -390,7 +431,9 @@ export default function JugyoEditDialog({
 	  }}
 	>
 	  {isNew ? "作成" : "保存"}
-	</Button>	
+	</Button>
+	  */}
+	
       </DialogActions>
     </Dialog>
   );
