@@ -652,6 +652,7 @@ export default function App() {
 	    {tab === 6 && <TeacherManager
 			    year={selectedYear}
 			    selectedDepartmentId={selectedDepartmentId}
+			    selectedPlanId={selectedPlanId}
 			    teachers={visibleTeachers}
 			    jugyos={visibleJugyos}
 			    departments={departments}

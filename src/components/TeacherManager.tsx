@@ -1,14 +1,11 @@
 import EditIcon from "@mui/icons-material/Edit";
 import IconButton from "@mui/material/IconButton";
 import TeacherEditDialog from "./TeacherEditDialog";
+import TeacherScheduleDialog from "./TeacherScheduleDialog";
 import { useMemo, useState } from "react";
 import {
   Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   FormControl,
   InputLabel,
   MenuItem,
@@ -39,6 +36,7 @@ type Jugyo = {
   id: number;
   year: number;
   period: number;
+  plan_id?: number | null;
   teacher_id: number | null;
   kaisuu: number;
   wdays: { name: string };
@@ -53,6 +51,7 @@ export default function TeacherManager({
   teachers,
   departments,
   fetchMaster,
+  selectedPlanId,
 }: {
   year: number;
   selectedDepartmentId: number | null;
@@ -60,13 +59,15 @@ export default function TeacherManager({
   jugyos: Jugyo[];
   departments: any[];
   fetchMaster: () => Promise<void>;
+  selectedPlanId: number | null;
 }) {
   const [editOpen, setEditOpen] = useState(false);
   const [openDialog, setOpenDialog] = useState(false);
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
   const [teacherJugyos, setTeacherJugyos] = useState<Jugyo[]>([]);
   const [recentYears, setRecentYears] = useState<number | "all">(5);
-
+  //const [teacherDialogTab, setTeacherDialogTab] = useState(0);
+  
   const teachersWithKaisuu = useMemo(
     () =>
       teachers.map((t) => ({
@@ -128,7 +129,31 @@ export default function TeacherManager({
     setSelectedTeacher(teacher);
     const { data, error } = await supabase
       .from("jugyos")
-      .select("id, year, term_id, terms(name), period, wday_id, kaisuu, wdays(name), kamokus(name, level, department_id)")
+      .select(`
+  id,
+  year,
+  plan_id,
+  teacher_id,
+  term_id,
+  period,
+  wday_id,
+  kaisuu,
+  kamokus (
+    id,
+    name,
+    department_id
+  ),
+  terms (
+    id,
+    name
+  ),
+  wdays (
+    id,
+    name
+  )
+      `)    
+      //.select("id, year, term_id, terms(name), period, wday_id, kaisuu, wdays(name), kamokus(name, level, department_id)")
+      .eq("plan_id", selectedPlanId)
       .eq("teacher_id", teacher.id)
       .eq("year", year)
       .order("term_id", { ascending: true })
@@ -157,7 +182,129 @@ export default function TeacherManager({
     setOpenDialog(true);
   };
 
+
+  //const renderTeacherTimetable = () => {
+  //  const weekdays = ["月", "火", "水", "木", "金", "土"];
+  //  const termNames = ["第1", "第2", "第3", "第4"];
+  //
+  //  return (
+  //    <Box>
+  //	{termNames.map((termName) => (
+  //        <Box key={termName} sx={{ mb: 4 }}>
+  //          <Typography variant="h6" sx={{ mb: 1 }}>
+  //            {termName}ターム
+  //          </Typography>
+  //
+  //          <Table
+  //            size="small"
+  //            sx={{
+  //		tableLayout: "fixed",
+  //		"& td, & th": {
+  //                border: "1px solid",
+  //                borderColor: "divider",
+  //                verticalAlign: "top",
+  //		},
+  //            }}
+  //          >
+  //            <TableHead>
+  //		<TableRow>
+  //                <TableCell sx={{ width: 55 }}>時限</TableCell>
+  //                {weekdays.map((day) => (
+  //                  <TableCell key={day} align="center">
+  //                    {day}
+  //                  </TableCell>
+  //                ))}
+  //		</TableRow>
+  //            </TableHead>
+  //
+  //            <TableBody>
+  //		{[1, 2, 3, 4, 5, 6].map((period) => (
+  //                <TableRow key={period}>
+  //                  <TableCell align="center">
+  //                    {period}
+  //                  </TableCell>
+  //
+  //                  {weekdays.map((day) => {
+  //                    const classes = teacherJugyos.filter(
+  //			(j: any) =>
+  //                        (j.terms?.name === termName ||
+  //                         j.terms?.name === "通年") &&
+  //				  j.wdays?.name === day &&
+  //				  Number(j.period) === period
+  //                    );
+  //
+  //                    return (
+  //			<TableCell key={day} sx={{ p: 0.75 }}>
+  //                        {classes.map((j: any) => (
+  //                          <Paper
+  //                            key={j.id}
+  //                            variant="outlined"
+  //                            sx={{
+  //				p: 0.75,
+  //				mb: 0.5,
+  //				bgcolor: "action.hover",
+  //				overflowWrap: "anywhere",
+  //                            }}
+  //                          >
+  //                            <Typography
+  //				variant="caption"
+  //				sx={{ fontWeight: "bold" }}
+  //                            >
+  //				{j.kamokus?.name ?? "科目名未設定"}
+  //                            </Typography>
+  //                            <Typography
+  //				variant="caption"
+  //				display="block"
+  //				color="text.secondary"
+  //                            >
+  //				{department_name[
+  //                                j.kamokus?.department_id
+  //				] ?? ""}
+  //                            </Typography>
+  //                          </Paper>
+  //                        ))}
+  //			</TableCell>
+  //                    );
+  //                  })}
+  //                </TableRow>
+  //		))}
+  //            </TableBody>
+  //          </Table>
+  //        </Box>
+  //	))}
+  //
+  //	<Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>
+  //        曜日・時限未定の授業
+  //	</Typography>
+  //
+  //	{teacherJugyos.filter(
+  //        (j: any) => j.wday_id == null || j.period == null
+  //	).length === 0 ? (
+  //        <Typography variant="body2" color="text.secondary">
+  //          ありません
+  //        </Typography>
+  //	) : (
+  //        teacherJugyos
+  //          .filter(
+  //            (j: any) => j.wday_id == null || j.period == null
+  //          )
+  //          .map((j: any) => (
+  //            <Typography key={j.id} variant="body2">
+  //		{j.kamokus?.name}（{j.terms?.name ?? "ターム未定"}）
+  //            </Typography>
+  //          ))
+  //	)}
+  //    </Box>
+  //  );
+  //};
+
+
   const department_name = ["","情","数","デ"];
+
+  const currentPlanJugyos = teacherJugyos.filter(
+    (j) =>
+      Number(j.plan_id) === Number(selectedPlanId)
+  );
   
   return (
     <Box sx={{ p: 3 }}>
@@ -266,6 +413,16 @@ export default function TeacherManager({
       </Table>
 
       {/* 担当授業ダイアログ */}
+      <TeacherScheduleDialog
+	open={openDialog}
+	onClose={() => setOpenDialog(false)}
+	teacher={selectedTeacher}
+	year={year}
+	planId={selectedPlanId}
+	jugyos={currentPlanJugyos}
+	departmentName={department_name}
+      />
+      {/*
       <Dialog
         open={openDialog}
         onClose={() => setOpenDialog(false)}
@@ -320,7 +477,8 @@ export default function TeacherManager({
           <Button onClick={() => setOpenDialog(false)}>閉じる</Button>
         </DialogActions>
       </Dialog>
-
+	*/}
+      
       <TeacherEditDialog
 	open={editOpen}
 	onClose={() => setEditOpen(false)}
