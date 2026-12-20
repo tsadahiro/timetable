@@ -1,10 +1,13 @@
 // src/components/TantoTable.tsx
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   Box,
   Button,
+  Alert,
+  Checkbox,
+  FormControlLabel,
   Paper,
   Table,
   TableBody,
@@ -18,6 +21,8 @@ import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 
 import JugyoEditDialog from "./JugyoEditDialog";
+import StandardCountEditor from "./StandardCountEditor";
+import { defaultStandard, useStandardClassCounts } from "./useStandardClassCounts";
 
 type Props = {
   year: number;
@@ -29,6 +34,7 @@ type Props = {
   terms: any[];
   wdays: any[];
   selectedDepartmentId: number | null;
+  selectedPlanId: number | null;
 
   onSaveJugyo: (
     jugyo: any,
@@ -58,11 +64,25 @@ export default function TantoTable({
   terms,
   wdays,
   selectedDepartmentId,
+  selectedPlanId,
   onSaveJugyo,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [selectedJugyo, setSelectedJugyo] = useState<any>(null);
   const [isNew, setIsNew] = useState(false);
+  const {
+    standardOverrides,
+    standardLoading,
+    standardError,
+    setStandardError,
+    savingKamokuId,
+    updateStandard,
+    resetStandard,
+  } = useStandardClassCounts(selectedPlanId);
+  const [onlyMismatched, setOnlyMismatched] = useState(false);
+  // チェック時点の抽出結果を固定する。編集中に一致しても科目は消えない。
+  const [filteredKamokuIds, setFilteredKamokuIds] = useState<Set<number> | null>(null);
+
   /*
    * 一覧検索用 Map。
    * render 中の Array.find() の繰り返しを避ける。
@@ -157,20 +177,6 @@ export default function TantoTable({
 	    "ja"
 	  );
 	}),
-    //.sort((a, b) => {
-    //      const depA = a.department_id ?? 999;
-    //      const depB = b.department_id ?? 999;
-    //      if (depA !== depB) return depA - depB;
-    //
-    //      const levelA = a.level ?? 999;
-    //      const levelB = b.level ?? 999;
-    //      if (levelA !== levelB) return levelA - levelB;
-    //
-    //      return (a.name ?? "").localeCompare(
-    //        b.name ?? "",
-    //        "ja"
-    //      );
-      //  }),
     [kamokus, selectedDepartmentId, year]
   );
 
@@ -186,11 +192,11 @@ export default function TantoTable({
     for (const j of jugyos) {
       if (j.year !== year) continue;
 
-      const list = map.get(j.kamoku_id);
+      const list = map.get(Number(j.kamoku_id));
       if (list) {
         list.push(j);
       } else {
-        map.set(j.kamoku_id, [j]);
+        map.set(Number(j.kamoku_id), [j]);
       }
     }
 
@@ -201,6 +207,35 @@ export default function TantoTable({
     return map;
   }, [jugyos, year]);
 
+  // 表示中の候補から、その時点で不一致の科目だけを抽出する。
+  const collectMismatchedIds = useCallback((): Set<number> => {
+    const ids = new Set<number>();
+    for (const k of candidateKamokus) {
+      const js = jugyosByKamoku.get(Number(k.id)) ?? [];
+      const standard = standardOverrides.get(Number(k.id)) ?? defaultStandard(k.name ?? "");
+      const actualLecture = js.filter((j) => !j.excercise).length;
+      const actualExercise = js.filter((j) => !!j.excercise).length;
+      if (actualLecture !== standard.lecture_count || actualExercise !== standard.exercise_count) {
+        ids.add(Number(k.id));
+      }
+    }
+    return ids;
+  }, [candidateKamokus, jugyosByKamoku, standardOverrides]);
+
+  const handleMismatchFilter = (checked: boolean) => {
+    setOnlyMismatched(checked);
+    setFilteredKamokuIds(checked ? collectMismatchedIds() : null);
+  };
+
+  // 「再抽出」を押したときにだけ不一致判定をやり直す。
+  const handleReextract = () => setFilteredKamokuIds(collectMismatchedIds());
+
+  // Plan、年度、学科を変えた場合は抽出状態を解除する。
+  useEffect(() => {
+    setOnlyMismatched(false);
+    setFilteredKamokuIds(null);
+  }, [selectedPlanId, year, selectedDepartmentId]);
+
   /*
    * 前年度も同様に一度だけグループ化。
    */
@@ -208,11 +243,11 @@ export default function TantoTable({
     const map = new Map<number, any[]>();
 
     for (const j of previousJugyos) {
-      const list = map.get(j.kamoku_id);
+      const list = map.get(Number(j.kamoku_id));
       if (list) {
         list.push(j);
       } else {
-        map.set(j.kamoku_id, [j]);
+        map.set(Number(j.kamoku_id), [j]);
       }
     }
 
@@ -398,7 +433,7 @@ export default function TantoTable({
     ];
 
     for (const k of candidateKamokus.filter((a)=>!a.hisshu)) {
-      const js = jugyosByKamoku.get(k.id) ?? [];
+      const js = jugyosByKamoku.get(Number(k.id)) ?? [];
 
       /*
        * 担当未割当の科目もCSVに残す
@@ -484,10 +519,40 @@ export default function TantoTable({
 	</Button>
       </Box>
       
-      {candidateKamokus.map((k) => {
-        const js = jugyosByKamoku.get(k.id) ?? [];
-        const previousJs =
-          previousJugyosByKamoku.get(k.id) ?? [];
+      {standardError && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setStandardError(null)}>
+          {standardError}
+        </Alert>
+      )}
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 1 }}>
+        <FormControlLabel
+          control={<Checkbox checked={onlyMismatched} disabled={standardLoading || selectedPlanId == null}
+            onChange={(_, v) => handleMismatchFilter(v)} />}
+          label="標準クラス数と登録数が一致しない科目のみ表示"
+        />
+        {onlyMismatched && (
+          <Button size="small" variant="outlined" onClick={handleReextract}>
+            再抽出
+          </Button>
+        )}
+      </Box>
+      {selectedPlanId == null && (
+        <Alert severity="warning" sx={{ mb: 2 }}>Planを選択してください。標準クラス数の編集はできません。</Alert>
+      )}
+      {standardLoading && <Typography sx={{ mb: 1 }}>標準クラス数を読み込み中...</Typography>}
+
+      {candidateKamokus.filter((k) => !onlyMismatched || filteredKamokuIds?.has(Number(k.id))).map((k) => {
+        const js = jugyosByKamoku.get(Number(k.id)) ?? [];
+        const previousJs = previousJugyosByKamoku.get(Number(k.id)) ?? [];
+        const defaults = defaultStandard(k.name ?? "");
+        const standard = standardOverrides.get(Number(k.id)) ?? defaults;
+        const isOverride = standardOverrides.has(Number(k.id));
+        const actualLecture = js.filter((j) => !j.excercise).length;
+        const actualExercise = js.filter((j) => !!j.excercise).length;
+        const matched = actualLecture === standard.lecture_count &&
+          actualExercise === standard.exercise_count;
+        const editingDisabled = selectedPlanId == null || standardLoading ||
+          savingKamokuId != null || standardError != null;
 
         return (
           <Paper
@@ -559,16 +624,26 @@ export default function TantoTable({
                 )}
               </Box>
 
-              <Typography
-                variant="body2"
-                sx={{
-                  whiteSpace: "nowrap",
-                  fontWeight: 500,
-                  color: js.length === 0 ? "red" : undefined,
-                }}
-              >
-                計 {js.length} クラス
-              </Typography>
+              <StandardCountEditor
+                kamokuName={k.name ?? ""}
+                standard={standard}
+                isOverride={isOverride}
+                disabled={editingDisabled}
+                onChange={(field, delta) => void updateStandard(k, field, delta)}
+                onReset={() => void resetStandard(k)}
+              />
+
+              <Box sx={{ minWidth: 130 }}>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                  登録：講義{actualLecture}・演習{actualExercise}
+                </Typography>
+                <Typography variant="caption" sx={{ color: matched ? "success.main" : "error.main", fontWeight: 600 }}>
+                  {matched ? "一致" : `差分：講義${actualLecture - standard.lecture_count >= 0 ? "+" : ""}${actualLecture - standard.lecture_count}、演習${actualExercise - standard.exercise_count >= 0 ? "+" : ""}${actualExercise - standard.exercise_count}`}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                  計 {js.length} クラス
+                </Typography>
+              </Box>
 
               <Button
                 size="small"

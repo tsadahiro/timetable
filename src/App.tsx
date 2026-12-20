@@ -626,6 +626,7 @@ export default function App() {
 		  {tab === 3 && (
 		    <TantoTable
 		      year={selectedYear}
+		      selectedPlanId={selectedPlanId}
 		      kamokus={kamokus}
 		      jugyos={jugyos}
 		      previousJugyos={previousJugyos}
