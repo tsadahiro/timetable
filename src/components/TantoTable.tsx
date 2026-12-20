@@ -23,6 +23,28 @@ import EditIcon from "@mui/icons-material/Edit";
 import JugyoEditDialog from "./JugyoEditDialog";
 import StandardCountEditor from "./StandardCountEditor";
 import { defaultStandard, useStandardClassCounts } from "./useStandardClassCounts";
+import TeacherScheduleDialog from "./TeacherScheduleDialog";
+
+// TeacherScheduleDialog に渡すデータの最小限の型。
+type Teacher = {
+  id: number;
+  fname?: string | null;
+  gname?: string | null;
+};
+
+type Jugyo = {
+  id: number;
+  year: number;
+  plan_id: number | null;
+  teacher_id: number | null;
+  term_id?: number | null;
+  wday_id?: number | null;
+  period?: number | null;
+  kaisuu?: number | null;
+  kamokus?: { name?: string | null; department_id?: number | null } | null;
+  terms?: { name?: string | null } | null;
+  wdays?: { name?: string | null } | null;
+};
 
 type Props = {
   year: number;
@@ -42,16 +64,39 @@ type Props = {
   ) => Promise<void>;
 };
 
-const jugyoSort = (a: any, b: any) => {
-  const termA = a.term_id ?? 9999;
-  const termB = b.term_id ?? 9999;
+// 同じ科目のクラスを「ターム → 担当者 → 曜日 → 時限」の順に並べる。
+// 担当者のいない授業は同一タームの末尾へ置く。
+const jugyoSort = (
+  a: any,
+  b: any,
+  teacherMap: Map<any, any>
+) => {
+  const termA = a.term_id == null ? 9999 : Number(a.term_id);
+  const termB = b.term_id == null ? 9999 : Number(b.term_id);
   if (termA !== termB) return termA - termB;
 
-  const wdayA = a.wday_id ?? 9999;
-  const wdayB = b.wday_id ?? 9999;
+  const nameOf = (j: any): string | null => {
+    if (j.teacher_id == null) return null;
+    const t = teacherMap.get(Number(j.teacher_id));
+    if (!t) return null;
+    return `${t.fname ?? ""} ${t.gname ?? ""}`.trim() || null;
+  };
+
+  const nameA = nameOf(a);
+  const nameB = nameOf(b);
+  if (nameA == null && nameB != null) return 1;
+  if (nameA != null && nameB == null) return -1;
+  if (nameA != null && nameB != null) {
+    const result = nameA.localeCompare(nameB, "ja");
+    if (result !== 0) return result;
+  }
+
+  const wdayA = a.wday_id == null ? 9999 : Number(a.wday_id);
+  const wdayB = b.wday_id == null ? 9999 : Number(b.wday_id);
   if (wdayA !== wdayB) return wdayA - wdayB;
 
-  return (a.period ?? 9999) - (b.period ?? 9999);
+  return (a.period == null ? 9999 : Number(a.period)) -
+    (b.period == null ? 9999 : Number(b.period));
 };
 
 export default function TantoTable({
@@ -69,6 +114,9 @@ export default function TantoTable({
 }: Props) {
   const [open, setOpen] = useState(false);
   const [selectedJugyo, setSelectedJugyo] = useState<any>(null);
+  const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
+  const department_name = ["","情","数","デ"];
+  const [teacherJugyos, setTeacherJugyos] = useState<Jugyo[]>([]);
   const [isNew, setIsNew] = useState(false);
   const {
     standardOverrides,
@@ -82,13 +130,14 @@ export default function TantoTable({
   const [onlyMismatched, setOnlyMismatched] = useState(false);
   // チェック時点の抽出結果を固定する。編集中に一致しても科目は消えない。
   const [filteredKamokuIds, setFilteredKamokuIds] = useState<Set<number> | null>(null);
+  const [openDialog, setOpenDialog] = useState(false); // for the dialog showing teachers' details
 
   /*
    * 一覧検索用 Map。
    * render 中の Array.find() の繰り返しを避ける。
    */
   const teacherMap = useMemo(
-    () => new Map(teachers.map((t) => [t.id, t])),
+    () => new Map(teachers.map((t) => [Number(t.id), t])),
     [teachers]
   );
 
@@ -201,11 +250,11 @@ export default function TantoTable({
     }
 
     for (const list of map.values()) {
-      list.sort(jugyoSort);
+      list.sort((a, b) => jugyoSort(a, b, teacherMap));
     }
 
     return map;
-  }, [jugyos, year]);
+  }, [jugyos, year, teacherMap]);
 
   // 表示中の候補から、その時点で不一致の科目だけを抽出する。
   const collectMismatchedIds = useCallback((): Set<number> => {
@@ -252,11 +301,11 @@ export default function TantoTable({
     }
 
     for (const list of map.values()) {
-      list.sort(jugyoSort);
+      list.sort((a, b) => jugyoSort(a, b, teacherMap));
     }
 
     return map;
-  }, [previousJugyos]);
+  }, [previousJugyos, teacherMap]);
 
   const departmentName = useCallback(
     (departmentId: number | null) => {
@@ -304,6 +353,37 @@ export default function TantoTable({
   );
 
   
+  const handleOpenTeacher = useCallback((teacher: Teacher) => {
+    setSelectedTeacher(teacher);
+
+    const data: Jugyo[] = (jugyos ?? [])
+      .filter((j: any) =>
+        j.id != null &&
+        Number(j.year) === Number(year) &&
+        selectedPlanId != null &&
+        Number(j.plan_id) === Number(selectedPlanId) &&
+        Number(j.teacher_id ?? j.teachers?.id) === Number(teacher.id)
+      )
+      .map((j: any) => ({
+        ...j,
+        id: Number(j.id),
+        year: Number(j.year),
+        plan_id: Number(j.plan_id),
+        teacher_id: Number(j.teacher_id ?? j.teachers?.id),
+        terms: Array.isArray(j.terms) ? (j.terms[0] ?? null) : (j.terms ?? null),
+        wdays: Array.isArray(j.wdays) ? (j.wdays[0] ?? null) : (j.wdays ?? null),
+        kamokus: Array.isArray(j.kamokus) ? (j.kamokus[0] ?? null) : (j.kamokus ?? null),
+      }))
+      .sort((a: Jugyo, b: Jugyo) =>
+        (a.term_id ?? 999) - (b.term_id ?? 999) ||
+        (a.wday_id ?? 999) - (b.wday_id ?? 999) ||
+        (a.period ?? 999) - (b.period ?? 999)
+      );
+
+    setTeacherJugyos(data);
+    setOpenDialog(true);
+  }, [jugyos, year, selectedPlanId]);
+
   const teacherNameCell = useCallback(
     (teacherId: number | null) => {
       if (teacherId == null) {
@@ -327,12 +407,19 @@ export default function TantoTable({
       const renraku = ref ? `(${ref.fname})` : "";
 
       return (
-        <TableCell>
+        <TableCell
+	  sx={{ cursor: "pointer" }}
+	     onClick={() => {
+	       if (t) {
+		 handleOpenTeacher(t);
+	       }
+	     }}
+	>
           {`${t.fname ?? ""} ${t.gname ?? ""} ${renraku}`.trim()}
         </TableCell>
       );
     },
-    [teacherMap]
+    [teacherMap, handleOpenTeacher]
   );
 
   const termName = useCallback(
@@ -495,7 +582,8 @@ export default function TantoTable({
     document.body.removeChild(a);
 
     URL.revokeObjectURL(url);
-  };  
+  };
+
 
   return (
     <Box sx={{ p: 2 }}>
@@ -764,6 +852,17 @@ export default function TantoTable({
           selectedDepartmentId
         }
       />
+
+      <TeacherScheduleDialog
+	open={openDialog}
+	onClose={() => setOpenDialog(false)}
+	teacher={selectedTeacher}
+	year={year}
+	planId={selectedPlanId}
+	jugyos={teacherJugyos}
+	departmentName={department_name}
+      />
+      
     </Box>
   );
 }
