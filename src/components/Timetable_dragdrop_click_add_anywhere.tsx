@@ -193,12 +193,6 @@ export default function Timetable({jugyos,
       "ja"
     );
   });
-//      .sort((a: any, b: any) =>
-//      (a.kamokus?.name ?? "").localeCompare(
-//        b.kamokus?.name ?? "",
-//        "ja"
-//      )
-//    );
 
   // 現在表示中のタームに属するが、曜日または時限が未定の授業
   const timeUndecidedJugyos = (jugyos ?? [])
@@ -294,7 +288,6 @@ export default function Timetable({jugyos,
       <Typography variant="h5" gutterBottom>
         時間割（{year}年度{termName}） 
       </Typography>
-
       {/* ターム未定 */}
       <Box
         sx={{

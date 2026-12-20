@@ -13,6 +13,7 @@ import {
 import EditIcon from "@mui/icons-material/Edit";
 import AddIcon from "@mui/icons-material/Add";
 import JugyoEditDialog from "./JugyoEditDialog";
+import TeacherScheduleDialog from "./TeacherScheduleDialog";
 
 
 type JugyoManagerProps = {
@@ -27,12 +28,19 @@ type JugyoManagerProps = {
   departments: any[];
   //forbiddens: any[];
   selectedDepartmentId: number | null;
+  selectedPlanId: number | null;
 };
 
+type Teacher = {
+  id: number;
+  fname: string;
+  gname: string;
+};
 
 type Jugyo = {
   id?: number;
   year: number;
+  plan_id?: number | null;
   term_id: number;
   department_id: number | null;
   teacher_id: number | null;
@@ -44,6 +52,7 @@ type Jugyo = {
   notes?: string;
   comment?: string;
   kaisuu?: number;
+  selectedPlanId?: number;
 
   teachers?: {
     id: number;
@@ -77,10 +86,15 @@ export default function JugyoManager({year,
 				      terms,
 				      wdays,
 				      departments,
-				      selectedDepartmentId}: JugyoManagerProps) {
+				      selectedDepartmentId,
+				      selectedPlanId,}: JugyoManagerProps) {
   const [open, setOpen] = useState(false);
   const [selectedJugyo, setSelectedJugyo] = useState<Jugyo | null>(null);
+  const [openDialog, setOpenDialog] = useState(false); // for the dialog showing teachers' details
+  const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
+  const [teacherJugyos, setTeacherJugyos] = useState<Jugyo[]>([]);
   const [isNew, setIsNew] = useState(false);
+  const department_name = ["","情","数","デ"];
 
   const departmentLabel = (departmentId: number | null | undefined) => {
     if (departmentId == null) return "未指定";
@@ -126,7 +140,34 @@ export default function JugyoManager({year,
     setOpen(true);
   };
 
+  // 🔹 教員クリック時：担当授業を取得
+  const handleOpenTeacher = (teacher: any) => {
+    setSelectedTeacher(teacher);
 
+    const data = (jugyos ?? [])
+      .filter((j: any) =>
+	j.id != null &&
+	Number(j.year) === Number(year) &&
+			Number(j.plan_id) === Number(selectedPlanId) &&
+			Number(j.teacher_id ?? j.teachers?.id) === Number(teacher.id)
+      )
+      .map((j: any) => ({
+	...j,
+	teacher_id: j.teacher_id ?? j.teachers?.id,
+	terms: Array.isArray(j.terms) ? j.terms[0] : j.terms,
+	wdays: Array.isArray(j.wdays) ? j.wdays[0] : j.wdays,
+	kamokus: Array.isArray(j.kamokus) ? j.kamokus[0] : j.kamokus,
+      }))
+      .sort((a: any, b: any) =>
+	(a.term_id ?? 999) - (b.term_id ?? 999) ||
+			      (a.wday_id ?? 999) - (b.wday_id ?? 999) ||
+			      (a.period ?? 999) - (b.period ?? 999)
+      );
+
+    setTeacherJugyos(data);
+    setOpenDialog(true);
+  };
+  
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: "flex", justifyContent: "space-between", mb: 2 }}>
@@ -163,7 +204,14 @@ export default function JugyoManager({year,
               <TableCell>{j.year}</TableCell>
 	      <TableCell>{departmentLabel(j.department_id)}</TableCell>
               <TableCell>{j.terms?.name ?? ""}</TableCell>
-              <TableCell>
+              <TableCell
+		sx={{ cursor: "pointer" }}
+		onClick={() => {
+		  if (j.teachers) {
+		    handleOpenTeacher(j.teachers);
+		  }
+		}}
+	      >
                 {j.teachers
                   ? `${j.teachers.fname} ${j.teachers.gname}`
                   : ""}
@@ -201,6 +249,20 @@ export default function JugyoManager({year,
 	  selectedDepartmentId={selectedDepartmentId}
         />
       )}
+
+      <TeacherScheduleDialog
+	open={openDialog}
+	onClose={() => setOpenDialog(false)}
+	teacher={selectedTeacher}
+	year={year}
+	planId={selectedPlanId}
+	jugyos={teacherJugyos.filter(
+	  (j): j is Jugyo & { id: number; plan_id: number | null } =>
+	    j.id != null && j.plan_id !== undefined
+	)}
+	departmentName={department_name}
+      />
+      
     </Box>
   );
 }
