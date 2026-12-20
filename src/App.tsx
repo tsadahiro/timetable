@@ -622,7 +622,8 @@ export default function App() {
 		  {tab === 2 && <KamokuManager
 				  kamokus={visibleKamokus}
 				  fetchMaster={fetchMaster}
-				/>}
+				/>
+		  }
 		  {tab === 3 && (
 		    <TantoTable
 		      year={selectedYear}
